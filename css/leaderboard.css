@@ -1,0 +1,96 @@
+.lbInfo {
+    min-width: 600px;
+}
+
+.lbTabs {
+    margin: 18px 0 12px;
+}
+
+.lbTab {
+    padding: 10px 28px;
+    font-size: 17px;
+    font-weight: bold;
+    border: 2px solid #8b4513;
+    border-radius: 8px 8px 0 0;
+    background: #e8d5a0;
+    color: #2a1a00;
+    cursor: pointer;
+    margin-right: 4px;
+}
+
+.lbTab.active {
+    background: #2C2626;
+    color: #FFEEDB;
+    border-bottom: 2px solid #2C2626;
+}
+
+.lbTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+    background: #fffdf5;
+    border-radius: 0 8px 8px 8px;
+    overflow: hidden;
+    box-shadow: 2px 4px 14px rgba(0,0,0,0.18);
+}
+
+.lbTable th {
+    background: #2C2626;
+    color: #FFEEDB;
+    padding: 12px 16px;
+    text-align: left;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+}
+
+.lbTable td {
+    padding: 11px 16px;
+    border-bottom: 1px solid #ddd;
+    color: #1a0e00;
+}
+
+.lbTable tbody tr:nth-child(even) {
+    background: #fef5d9;
+}
+
+.lbTable tbody tr:hover {
+    background: #ffe9b0;
+}
+
+.lbTable td:first-child {
+    font-weight: bold;
+    color: #8b4513;
+    text-align: center;
+}
+
+.rank1 td:first-child { color: #c8a000; font-size: 20px; }
+.rank2 td:first-child { color: #888;    font-size: 18px; }
+.rank3 td:first-child { color: #a0522d; font-size: 17px; }
+
+.positive { color: #006600; font-weight: bold; }
+.negative { color: #cc0000; font-weight: bold; }
+
+.lbLoading {
+    font-size: 18px;
+    color: #666;
+    padding: 30px;
+    text-align: center;
+}
+
+.lbError {
+    background: #fdd;
+    border: 1px solid #c00;
+    border-radius: 8px;
+    padding: 12px;
+    color: #900;
+    font-size: 16px;
+    margin: 14px 0;
+}
+
+.emptyMsg {
+    font-size: 18px;
+    color: #666;
+    padding: 30px;
+    text-align: center;
+    font-style: italic;
+}

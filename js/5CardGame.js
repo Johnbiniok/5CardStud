@@ -1,1055 +1,667 @@
-$(document).ready(function (propertyName){
-    //hide the game
-    $('#fullGame').hide();
+/* =============================================================================
+   5 Card Stud – Game Engine v2.0
+   Fixes from v1:
+     • Proper deck shuffle prevents duplicate cards
+     • testFlush: frequency-count instead of broken adjacency check
+     • Full hand-rank evaluation (added Straight, corrected Full House, etc.)
+     • highest3 out-of-bounds array access fixed
+     • Winning comparison uses full 5-card hand scores, not just private cards
+   New features:
+     • Three difficulty levels (Easy / Medium / Hard)
+     • Real betting (ante, check, bet, call, raise, fold)
+     • AI betting decisions keyed to difficulty
+     • Auth integration (save results when logged in)
+   ============================================================================= */
 
-    //hide the initial cards
-    $('#cDown1').hide();
-    $('#cDown2').hide();
-    $('#cDown3').hide();
-    $('#cDown4').hide();
-    $('#cDown5').hide();
-    $('#cDown6').hide();
-    $('#addCard2').hide();
-    $('#addCard3').hide();
+$(document).ready(function () {
 
-    //initialize parallel arrays for all players
-    //player 1
-    var comp1Num = [], comp1Suit = [];
-    //player 2
-    var comp2Num = [], comp2Suit = [];
-    //player 3
-    var comp3Num = [], comp3Suit = [];
-    //user turn arrays
-    var userNum = [], userSuit = [];
+    // ── Constants ───────────────────────────────────────────────────────────
+    const SUIT_NAMES = ['', 'S', 'H', 'D', 'C'];
+    const CARD_FACES = ['', '', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 
-    //initialize random card variables
-    //random 1
-    var rNum1, rSuit1;
-    //random 2
-    var rNum2, rSuit2;
-    //random 3
-    var rNum3, rSuit3;
+    const DIFFICULTY = {
+        easy:   { ante: 10,  unit: 10,  label: 'Easy',   foldRank: 1, callRank: 1, raiseRank: 5, bluff: 0.05 },
+        medium: { ante: 25,  unit: 25,  label: 'Medium',  foldRank: 0, callRank: 1, raiseRank: 3, bluff: 0.12 },
+        hard:   { ante: 50,  unit: 50,  label: 'Hard',   foldRank: -1, callRank: 0, raiseRank: 2, bluff: 0.22 }
+    };
 
-    //create variable to count the random cards and find the counts of repeating cards
-    var rCardNumber = 1, count1 = 0, count2 = 0, count21 = 0, count22 = 0, count31 = 0,
-        count32 = 0, count41 = 0, count42 = 0, holdHighNum, fourKindcomp1, fourKindcomp2,
-        fourKindcomp3, fourKindUser, rCardNumber1 = 0, secondHoldSuit, secondHoldNum;
+    // ── Game state ──────────────────────────────────────────────────────────
+    let deck = [];
+    let hands = {
+        user:  { num: [], suit: [], folded: false },
+        comp1: { num: [], suit: [], folded: false },
+        comp2: { num: [], suit: [], folded: false },
+        comp3: { num: [], suit: [], folded: false }
+    };
+    let community = { num: [], suit: [] };
+    let communityRevealed = 0;
 
-    var comp14ofKind = false, comp24ofKind = false, comp34ofKind = false, user4ofKind = false;
-    //create 2 holder variables for the random numbers
-    var holdSuit, holdNum, winNumber = 0, comp1Flush = 0, comp2Flush = 0, comp3Flush = 0,
-        userFlush = 0, fullFlush1 = 0, fullFlush2 = 0, fullFlush3 = 0, fullFlush4 = 0,
-        pairValue1 = 0, pairValue2 = 0, pairValue3 = 0, pairValue4 = 0, comp12Pair = 0, comp22Pair = 0,
-        comp32Pair = 0, user2Pair = 0, secCardVal1, secCardVal2, secCardVal3, secCardVal4, comp1first,
-        comp1second, comp2first, comp2second, comp3first, comp3second, userfirst, usersecond, first1Val,
-    first2Val, first3Val, first4Val, incUserArray = 0;
-    var suits = ['','S','H','D','C'];
-    var cards = ['','',2,3,4,5,6,7,8,9,10,'J','Q','K','A'];
+    let difficulty     = 'medium';
+    let pot            = 0;
+    let currentBet     = 0;             // highest bet this sub-round
+    let contributions  = {};            // how much each player put in this sub-round
+    let totalWagered   = 0;             // total the player has bet this hand (for result)
+    let playerBalance  = 1000;
+    let bettingRound   = 0;             // 0, 1, 2  (before card 1, 2, 3)
+    let gameOver       = false;
+    let loggedIn       = false;
+    let loggedInUser   = '';
+    let handStartBalance = 0;
 
-    //show game when play button is hit
-   $('#play5').on('click',function() {
-       $('#play5').hide();
-       $('#fullGame').show();
-       //slide all the cards
-       dealFirst();
-   });
-   //Deal first card
-   function dealFirst(){
-       if ( $("#cDown1").is( ":hidden" ) ) {
-           $("#cDown1").slideDown( "slow" );
-       }
-       setInterval(function () {
-           dealSecond();
-       }, 250);
-   }
-   //deal second card
-  function dealSecond(){
-       if ( $("#cDown2").is( ":hidden" ) ) {
-           $("#cDown2").slideDown( "slow" );
-       }
-       setInterval(function () {
-           dealThird();
-       }, 250);
-   }
-   //deal third card
-   function dealThird(){
-       if ( $("#cDown3").is( ":hidden" ) ) {
-           $("#cDown3").slideDown( "slow" );
-       }
-       setInterval(function () {
-           dealFourth();
-       }, 250);
-   }
-   //deal fourth card
-   function dealFourth(){
-       if ( $("#cDown4").is( ":hidden" ) ) {
-           $("#cDown4").slideDown( "slow" );
-       }
-       setInterval(function () {
-           dealFifth();
-       }, 250);
-   }
-   //deal fifth card
-   function dealFifth(){
-       if ( $("#cDown5").is( ":hidden" ) ) {
-           $("#cDown5").slideDown( "slow" );
-       }
-       setInterval(function () {
-           dealSixth();
-       }, 250);
-   }
-   //deal sixth card
-   function dealSixth(){
-       if ( $("#cDown6").is( ":hidden" ) ) {
-           $("#cDown6").slideDown( "slow" );
-       }
+    const PLAYERS = ['user', 'comp1', 'comp2', 'comp3'];
 
-   }
-    firstTwo();
-   //calculates the first two cards for each player
-    function firstTwo(){
-        comp1Num.push(Math.floor(Math.random() * 13) + 2);
-        comp1Num.push(Math.floor(Math.random() * 13) + 2);
-
-        comp2Num.push(Math.floor(Math.random() * 13) + 2);
-        comp2Num.push(Math.floor(Math.random() * 13) + 2);
-
-        comp3Num.push(Math.floor(Math.random() * 13) + 2);
-        comp3Num.push(Math.floor(Math.random() * 13) + 2);
-
-        comp1Suit.push(Math.floor(Math.random() * 4) + 1);
-        comp1Suit.push(Math.floor(Math.random() * 4) + 1);
-
-        comp2Suit.push(Math.floor(Math.random() * 4) + 1);
-        comp2Suit.push(Math.floor(Math.random() * 4) + 1);
-
-        comp3Suit.push(Math.floor(Math.random() * 4) + 1);
-        comp3Suit.push(Math.floor(Math.random() * 4) + 1);
-
-        //user initial numbers
-        userNum.push(Math.floor(Math.random() * 13) + 2);
-        userNum.push(Math.floor(Math.random() * 13) + 2);
-
-        userSuit.push(Math.floor(Math.random() * 4) + 1);
-        userSuit.push(Math.floor(Math.random() * 4) + 1);
-
-        //initialize the random card numbers
-        rNum1 = Math.floor(Math.random() * 13) + 2;
-        rNum2 = Math.floor(Math.random() * 13) + 2;
-        rNum3 = Math.floor(Math.random() * 13) + 2;
-
-        rSuit1 = Math.floor(Math.random() * 4) + 1;
-        rSuit2 = Math.floor(Math.random() * 4) + 1;
-        rSuit3 = Math.floor(Math.random() * 4) + 1;
-
-        //push the numbers and suits into the arrays
-        //computer 1
-        comp1Num.push(rNum1);
-        comp1Num.push(rNum2);
-        comp1Num.push(rNum3);
-
-        comp1Suit.push(rSuit1);
-        comp1Suit.push(rSuit2);
-        comp1Suit.push(rSuit3);
-
-        //computer 2
-        comp2Num.push(rNum1);
-        comp2Num.push(rNum2);
-        comp2Num.push(rNum3);
-
-        comp2Suit.push(rSuit1);
-        comp2Suit.push(rSuit2);
-        comp2Suit.push(rSuit3);
-
-        //computer 3
-        comp3Num.push(rNum1);
-        comp3Num.push(rNum2);
-        comp3Num.push(rNum3);
-
-        comp3Suit.push(rSuit1);
-        comp3Suit.push(rSuit2);
-        comp3Suit.push(rSuit3);
-
-        //user numbers
-        userNum.push(rNum1);
-        userNum.push(rNum2);
-        userNum.push(rNum3);
-
-        userSuit.push(rSuit1);
-        userSuit.push(rSuit2);
-        userSuit.push(rSuit3);
-
-        holdSuit = rSuit1;
-        holdNum = rNum1;
-        console.log(comp1Num);
-        console.log(comp2Num);
-        console.log(comp3Num);
-        console.log(userNum);
-
-        //find the higher of the dealt cards and assign its value
-        //computer 1
-        if(comp1Num[0] > comp1Num[1]){
-            secCardVal1 = comp1Num[0];
-        }else{
-            secCardVal1 = comp1Num[1];
+    // ── Auth check ──────────────────────────────────────────────────────────
+    $.get('/api/auth/status', function (data) {
+        if (data.loggedIn) {
+            loggedIn      = true;
+            loggedInUser  = data.username;
+            playerBalance = data.balance;
+            $('#hudUser').text(data.username);
+            $('#navAuthLink').text('Logout').on('click', function (e) {
+                e.preventDefault();
+                $.post('/api/auth/logout', function () { location.reload(); });
+            });
+        } else {
+            $('#hudUser').text('Guest');
         }
-        //computer 2
-        if(comp2Num[0] > comp2Num[1]){
-            secCardVal2 = comp2Num[0];
-        }else{
-            secCardVal2 = comp2Num[1];
-        }
-        //computer 3
-        if(comp3Num[0] > comp3Num[1]){
-            secCardVal3 = comp3Num[0];
-        }else{
-            secCardVal3 = comp3Num[1];
-        }
-        //user
-        if(userNum[0] > userNum[1]){
-            secCardVal4 = userNum[0];
-        }else{
-            secCardVal4 = userNum[1];
-        }
-        //find the lowest card and assign it a value to each
-        if(comp1Num[0] < comp1Num[1]){
-            first1Val = comp1Num[0];
-        }else{
-            first1Val = comp1Num[1];
-        }
-        //computer 2
-        if(comp2Num[0] < comp2Num[1]){
-            first2Val = comp2Num[0];
-        }else{
-            first2Val = comp2Num[1];
-        }
-        //computer 3
-        if(comp3Num[0] < comp3Num[1]){
-            first3Val = comp3Num[0];
-        }else{
-            first3Val = comp3Num[1];
-        }
-        //user
-        if(userNum[0] < userNum[1]){
-            first4Val = userNum[0];
-        }else{
-            first4Val = userNum[1];
-        }
-    }
-    showUser2();
-    //show the users first 2 cards
-    function showUser2(){
-        do {
-            $(`#userCard${incUserArray}`).replaceWith('<img class="cBack" src="../Cards/' + cards[userNum[incUserArray]] +
-                suits[userSuit[incUserArray]] + '.jpg">');
-            incUserArray += 1;
-        }while(incUserArray < 2);
-    }
-    //on click event to add a card
-    $('#addCard').on('click', function(){
-        $(`#replaceR${rCardNumber}`).replaceWith('<img class="cBack" src="../Cards/' + cards[holdNum] +
-            suits[holdSuit] + '.jpg">');
-
-       if(rCardNumber < 4) {
-           //if statement to change the holding numbers
-           if (rCardNumber === 1) {
-               holdSuit = rSuit2;
-               holdNum = rNum2;
-               removeMargin();
-           } else if (rCardNumber === 2) {
-               holdSuit = rSuit3;
-               holdNum = rNum3;
-           } else if (rCardNumber === 3) {
-
-               //finish the game
-                $('#addCard').hide();
-                $('#addCard2').show();
-           }
-       }
-        rCardNumber += 1;
+        updateHUD();
     });
-    function removeMargin(){
-        $('.UserCards').css('margin-top', '10px');
-    }
-    //event listener to find winner
-    $('#addCard2').on('click', function(){
-        secondHoldSuit = comp1Suit[0];
-        secondHoldNum = comp1Num[0];
 
-
-        do {
-            $(`#cDown${rCardNumber1}`).replaceWith('<img class="cBack" src="../Cards/' + cards[secondHoldNum] +
-                suits[secondHoldSuit] + '.jpg">');
-            //if statement to change the holding numbers
-            if (rCardNumber1 === 1) {
-                secondHoldSuit = comp1Suit[1];
-                secondHoldNum = comp1Num[1];
-            }else if (rCardNumber1 === 2) {
-                secondHoldSuit = comp2Suit[0];
-                secondHoldNum = comp2Num[0];
-            }else if (rCardNumber1 === 3) {
-                secondHoldSuit = comp2Suit[1];
-                secondHoldNum = comp2Num[1];
-            }else if (rCardNumber1 === 4) {
-                secondHoldSuit = comp3Suit[0];
-                secondHoldNum = comp3Num[0];
-            }else if (rCardNumber1 === 5) {
-                secondHoldSuit = comp3Suit[1];
-                secondHoldNum = comp3Num[1];
-            }
-            rCardNumber1 += 1;
-        }while(rCardNumber1 < 7);
-        //test all users for a flush
-        /*for(let i = 0; i < comp1Suit.length - 1; i++){
-            if(comp1Suit[i] === comp1Suit[i + 1]){
-                findSame1 += 1;
-            }
-        }
-        for(let i = 0; i < comp2Suit.length - 1; i++){
-            if(comp2Suit[i] === comp2Suit[i + 1]){
-                findSame2 += 1;
-            }
-        }
-        for(let i = 0; i < comp3Suit.length - 1; i++){
-            if(comp3Suit[i] === comp3Suit[i + 1]){
-                findSame3 += 1;
-            }
-        }
-        for(let i = 0; i < userSuit.length - 1; i++){
-            if(userSuit[i] === userSuit[i + 1]){
-                findSame4 += 1;
-            }
-        }*/
-
-        //sort arrays of numbers
-        comp1Num.sort((a,b) => a-b);
-        comp2Num.sort((a,b) => a-b);
-        comp3Num.sort((a,b) => a-b);
-        userNum.sort((a,b) => a-b);
-        console.log(comp1Num);
-
-
-        //if statement to calculate the winner if someone has a flush
-        //probability of 2 players having a straight flush is 1 in .000000000002372 chance so if that happens I dont care first one gets it
-        //computer 1
-        if(testFlush(comp1Suit)){
-            if(testIncrement(comp1Num)){
-                //automatic win
-                winNumber = 1;
-                showWin('Computer 1');
-            }
-            else{
-                if(seeFullHouse(comp1Num)){
-                    fullFlush1 = 1;
-                }else {
-                    comp1Flush = 1;
-                }
-            }
-        }
-        //computer 2
-        if(testFlush(comp2Suit)){
-            if(testIncrement(comp2Num)){
-                //automatic win
-                winNumber = 1;
-                showWin('Computer 2');
-            }
-            else{
-                if(seeFullHouse(comp2Num)){
-                    fullFlush2 = 1;
-                }else {
-                    comp2Flush = 1;
-                }
-            }
-        }
-        //computer 3
-        if(testFlush(comp3Suit)){
-            if(testIncrement(comp3Num)){
-                //automatic win
-                winNumber = 1;
-                showWin('Computer 3');
-            }
-            else{
-                if(seeFullHouse(comp3Num)){
-                    fullFlush3 = 1;
-                }else {
-                    comp3Flush = 1;
-                }
-            }
-        }
-        //user
-        if(testFlush(userSuit)){
-            if(testIncrement(userNum)){
-                //automatic win
-                winNumber = 1;
-                showWin('Player');
-            }
-            else{
-                if(seeFullHouse(userNum)){
-                    fullFlush4 = 1;
-                }else {
-                    userFlush = 1;
-                }
-            }
-        }
-        //see if multiple people have a full flush
-        //computer 1 wins
-        if(fullFlush1 > fullFlush2 && fullFlush1 > fullFlush3 && fullFlush1 > fullFlush4){
-            winNumber = 1;
-            showWin('Computer 1');
-        //computer 2 wins
-        }else if(fullFlush2 > fullFlush1 && fullFlush2 > fullFlush3 && fullFlush2 > fullFlush4){
-            winNumber = 1;
-            showWin('Computer 2');
-        //computer 3 wins
-        }else if(fullFlush3 > fullFlush1 && fullFlush3 > fullFlush2 && fullFlush3 > fullFlush4){
-            winNumber = 1;
-            showWin('Computer 3');
-        //user wins
-        }else if(fullFlush4 > fullFlush1 && fullFlush4 > fullFlush2 && fullFlush4 > fullFlush3){
-            winNumber = 1;
-            showWin('Player');
-        //if two are tied
-        }else{
-            //one has a flush
-            if(comp1Flush === 1){
-                showWin('Computer 1');
-            //two has a flush
-            }else if(comp2Flush === 1){
-                showWin('Computer 2');
-            //three has a flush
-            }else if(comp3Flush === 1){
-                showWin('Computer 3');
-            //4 has a flush
-            }else if(userFlush === 1){
-                showWin('Player')
-            //2 and 4 tied
-            }
-        }
-        //find if any ones who have a flush are even
-        if(winNumber < 1){
-
-        }
-        //if nobody has a flush
-        //call a function to see how many occurences happen in each array
-
-        //if statement for four of a kind possibilities
-        if(winNumber < 1){
-            //test for 4 of a kind
-            if(see4ofAKind(comp1Num)){
-                fourKindcomp1 = holdHighNum;
-                comp14ofKind = true;
-            }
-            if(see4ofAKind(comp2Num)){
-                fourKindcomp2 = holdHighNum;
-                comp24ofKind = true;
-            }
-            if(see4ofAKind(comp3Num)){
-                fourKindcomp3 = holdHighNum;
-                comp34ofKind = true;
-            }
-            if(see4ofAKind(userNum)){
-                fourKindUser = holdHighNum;
-                user4ofKind = true;
-            }
-            //if someone got 4 of a kind check to see if any others also got 4 of a kind
-            if(comp14ofKind || comp24ofKind || comp34ofKind || user4ofKind){
-                //computer one wins
-                if(fourKindcomp1 > fourKindcomp2 && fourKindcomp1 > fourKindcomp3 && fourKindcomp1 >
-                fourKindUser){
-                    showWin("Computer 1");
-                //computer 2 wins
-                }else if(fourKindcomp2 > fourKindcomp1 && fourKindcomp2 > fourKindcomp3 &&
-                fourKindcomp2 > fourKindUser){
-                    showWin("Computer 2");
-                //computer 3 wins
-                }else if(fourKindcomp3 > fourKindcomp1 && fourKindcomp3 > fourKindcomp2 &&
-                fourKindcomp3 > fourKindUser){
-                    showWin("Computer 3");
-                    //if none of these are true the user automatically wins
-                }else if(fourKindUser > fourKindcomp1 && fourKindUser > fourKindcomp2 && fourKindUser
-                > fourKindcomp3){
-                    showWin("Player");
-                //if computer 1 and 2 both have 4 of a kind
-                }else if(fourKindcomp1 === 1 && fourKindcomp2 === 1){
-                    cardCompare(secCardVal1, secCardVal2, first1Val, first2Val, 1);
-                //if computer 1 and 3 have 4 of a kind
-                }else if(fourKindcomp1 === 1 && fourKindcomp3 === 1){
-                    cardCompare(secCardVal1, secCardVal3, first1Val, first3Val, 2);
-                //if computer 1 and user have 4 of a kind
-                }else if(fourKindcomp1 === 1 && fourKindUser === 1){
-                    cardCompare(secCardVal1, secCardVal4, first1Val, first4Val, 3);
-                //if computer 2 and 3 have 4 of a kind
-                }else if(fourKindcomp2 === 1 && fourKindcomp3 === 1){
-                    cardCompare(secCardVal2, secCardVal3, first2Val, first4Val, 4);
-                //if computer 2 and user have 4 of a kind
-                }else if(fourKindcomp2 === 1 && fourKindUser === 1){
-                    cardCompare(secCardVal2, secCardVal4, first2Val, first4Val, 5);
-                //if computer 3 and user have 4 of a kind
-                }else if(fourKindcomp3 === 1 && fourKindUser === 1){
-                    cardCompare(secCardVal3, secCardVal4, first3Val, first4Val, 6);
-                }else{
-                    showWin('Nobody');
-                }
-            }
-        }
-        //look for a flush
-        if(winNumber < 1){
-            if(seeFullHouse(comp1Num) && !seeFullHouse(comp2Num) && !seeFullHouse(comp3Num) && !seeFullHouse(userNum)){
-                showWin('Computer 1');
-            }else if(seeFullHouse(comp2Num) && !seeFullHouse(comp1Num) && !seeFullHouse(comp3Num) && !seeFullHouse(userNum)){
-                showWin('Computer 2');
-            }else if(seeFullHouse(comp3Num) && !seeFullHouse(comp1Num) && !seeFullHouse(comp2Num) && !seeFullHouse(userNum)){
-                showWin('Computer 3')
-            }else if(seeFullHouse(userNum) && !seeFullHouse(comp1Num) && !seeFullHouse(comp2Num) && !seeFullHouse(comp3Num)){
-                showWin('Player');
-            //computer 1 and computer 2 tie
-            }else if(seeFullHouse(comp1Num) && seeFullHouse(comp2Num)){
-                cardCompare(secCardVal1, secCardVal2, first1Val, first2Val, 1);
-            //computer 1 and 3 tie
-            }else if(seeFullHouse(comp1Num) && seeFullHouse(comp3Num)){
-                cardCompare(secCardVal1, secCardVal3, first1Val, first3Val, 2);
-            //computer 1 and user tie
-            }else if(seeFullHouse(comp1Num) && seeFullHouse(userNum)){
-                cardCompare(secCardVal1, secCardVal4, first1Val, first4Val, 3);
-            //computer 2 and 3 tie
-            }else if(seeFullHouse(comp2Num) && seeFullHouse(comp3Num)){
-                cardCompare(secCardVal2, secCardVal3, first2Val, first3Val, 4);
-            //computer 2 and user tie
-            }else if(seeFullHouse(comp2Num) && seeFullHouse(userNum)){
-                cardCompare(secCardVal2, secCardVal4, first2Val, first4Val, 5);
-            //computer 3 and user tie
-            }else if(seeFullHouse(comp3Num) && seeFullHouse(userNum)){
-                cardCompare(secCardVal3, secCardVal4, first3Val, first4Val, 6);
-            }
-        }
-        //look for 3 of a kind
-        if(winNumber < 1){
-            if(see3ofAKind(comp1Num) || see3ofAKind(comp2Num) || see3ofAKind(comp3Num) || see3ofAKind(userNum)){
-                //check for the highest 3 of a kind
-                //if 1 and 2 have 3 of a kind
-                if(see3ofAKind(comp1Num) && see3ofAKind(comp2Num)){
-                    //computer 1 wins
-                    if(highest3(comp1Num) > highest3(comp2Num)){
-                        showWin('Computer 1');
-                    //computer 2 wins
-                    }else if(highest3(comp1Num) < highest3(comp2Num)){
-                        showWin('Computer 2');
-                    }else if(highest3(comp1Num) === highest3(comp2Num)){
-                        cardCompare(secCardVal1, secCardVal2, first1Val, first2Val, 1);
-                    }else{
-                        showWin('Computer 1 and Computer 2');
-                    }
-                //if 1 and 3 have 3 of a kind
-                }else if(see3ofAKind(comp1Num) && see3ofAKind(comp3Num)){
-                    //computer 1 wins
-                    if(highest3(comp1Num) > highest3(comp3Num)){
-                        showWin('Computer 1');
-                        //computer 3 wins
-                    }else if(highest3(comp1Num) < highest3(comp3Num)){
-                        showWin('Computer 3');
-                    }else if(highest3(comp1Num) === highest3(comp3Num)){
-                        cardCompare(secCardVal1, secCardVal3, first1Val, first3Val, 2);
-                    }else{
-                        showWin('Computer 1 and Computer 3');
-                    }
-                //if 1 and user have 3 of a kind
-                }else if(see3ofAKind(comp1Num) && see3ofAKind(userNum)){
-                    //computer 1 wins
-                    if(highest3(comp1Num) > highest3(userNum)){
-                        showWin('Computer 1');
-                        //User wins
-                    }else if(highest3(comp1Num) < highest3(userNum)){
-                        showWin('Player');
-                    }else if(highest3(comp1Num) === highest3(userNum)){
-                        cardCompare(secCardVal1, secCardVal4, first1Val, first4Val, 3);
-                    }else{
-                        showWin('Computer 1 and Player');
-                    }
-                //if 2 and 3 have 3 of a kind
-                }else if(see3ofAKind(comp2Num) && see3ofAKind(comp3Num)){
-                    //computer 2 wins
-                    if(highest3(comp2Num) > highest3(comp3Num)){
-                        showWin('Computer 2');
-                        //computer 3 wins
-                    }else if(highest3(comp2Num) < highest3(comp3Num)){
-                        showWin('Computer 3');
-                        //need to find the highest card
-                    }else if(highest3(comp2Num) === highest3(comp3Num)){
-                        cardCompare(secCardVal2, secCardVal3, first2Val, first3Val, 4);
-                    }else{
-                        showWin('Computer 2 and Computer 3');
-                    }
-                //if 2 and user have 3 of a kind
-                }else if(see3ofAKind(comp2Num) && see3ofAKind(userNum)){
-                    //computer 2 wins
-                    if(highest3(comp2Num) > highest3(userNum)){
-                        showWin('Computer 2');
-                        //computer 2 wins
-                    }else if(highest3(comp2Num) < highest3(userNum)){
-                        showWin('Player');
-                    }else if(highest3(comp2Num) === highest3(userNum)){
-                        cardCompare(secCardVal2, secCardVal4, first2Val, first4Val, 5);
-                    }else{
-                        showWin('Computer 2 and Player');
-                    }
-                //if 3 and user have 3 of a kind
-                }else if(see3ofAKind(comp3Num) && see3ofAKind(userNum)){
-                    //computer 3 wins
-                    if(highest3(comp3Num) > highest3(userNum)){
-                        showWin('Computer 3');
-                        //computer 2 wins
-                    }else if(highest3(comp3Num) < highest3(userNum)){
-                        showWin('Player');
-                    }else if(highest3(comp3Num) === highest3(userNum)){
-                        cardCompare(secCardVal3, secCardVal4, first3Val, first4Val, 6);
-                    }else{
-                        showWin('Computer 3 and Player');
-                    }
-                //find the singular winner
-                }else{
-                    //computer 1 wins
-                    if(see3ofAKind(comp1Num)){
-                        showWin('Computer 1');
-                    //computer 2 wins
-                    }else if(see3ofAKind(comp2Num)){
-                        showWin('Computer 2');
-                    //computer 3 wins
-                    }else if(see3ofAKind(comp3Num)){
-                        showWin('Computer 3');
-                    //user wins
-                    }else if(see3ofAKind(userNum)){
-                        showWin('Player');
-                    }
-                }
-            }
-        }
-        //find 2 of a kind hands
-        if(winNumber < 1) {
-            if(find2ofPair(comp1Num) || find2ofPair(comp2Num) || find2ofPair(comp3Num) || find2ofPair(userNum)){
-            //see if any have 2 two pairs
-            //if computer 1 has 2 two pairs
-            if (find2ofPair(comp1Num)) {
-                comp12Pair = highof2Pair(comp1Num);
-                //if computer 2 has 2 two pairs
-            }
-            if (find2ofPair(comp2Num)) {
-                comp22Pair = highof2Pair(comp2Num);
-                //if computer 3 has 2 two pairs
-            }
-            if (find2ofPair(comp3Num)) {
-                comp32Pair = highof2Pair(comp3Num);
-                //if user has 2 two pairs
-            }
-            if (find2ofPair(userNum)) {
-                user2Pair = highof2Pair(userNum);
-            }
-        }else{
-                //if they only have one pair
-                //computer 1
-                if(see2pair(comp1Num)){
-                    pairValue1 = highest2(comp1Num);
-                }
-                //computer 2
-                if(see2pair(comp2Num)){
-                    pairValue2 = highest2(comp2Num);
-                }
-                //computer 3
-                if(see2pair(comp3Num)){
-                    pairValue3 = highest2(comp3Num);
-                }
-                //computer 4
-                if(see2pair(userNum)){
-                    pairValue4 = highest2(userNum);
-                }
-                //see which pair is the highest and that is the winner
-                //computer 1 wins
-                if(pairValue1 > pairValue2 && pairValue1 > pairValue3 && pairValue1 > pairValue4){
-                    showWin('Computer 1');
-                //computer 2 wins
-                }else if(pairValue2 > pairValue1 && pairValue2 > pairValue3 && pairValue2 > pairValue4){
-                    showWin('Computer 2');
-                //computer 3 wins
-                }else if(pairValue3 > pairValue1 && pairValue3 > pairValue2 && pairValue3 > pairValue4){
-                    showWin('Computer 3');
-                //by default user becomes winner
-                }else if(pairValue4 > pairValue1 && pairValue4 > pairValue2 && pairValue4 > pairValue3){
-                    showWin('Player');
-                 //if the pairs are the same, it needs to find the highest dealt card and compare that!
-                }else if(pairValue1 === pairValue2){
-                    cardCompare(secCardVal1, secCardVal2, first1Val, first2Val, 1);
-                }else if(pairValue1 === pairValue3){
-                    cardCompare(secCardVal1, secCardVal3, first1Val, first3Val, 2);
-                }else if(pairValue1 === pairValue4){
-                    cardCompare(secCardVal1, secCardVal4, first1Val, first4Val, 3);
-                }else if(pairValue2 === pairValue3){
-                    cardCompare(secCardVal2, secCardVal3, first2Val, first3Val, 4);
-                }else if(pairValue2 === pairValue4){
-                    cardCompare(secCardVal2, secCardVal4, first2Val, first4Val, 5);
-                }else if(pairValue3 === pairValue4){
-                    cardCompare(secCardVal3, secCardVal4, first3Val, first4Val, 6);
-                }
-            }
-            //find which pair of 2 is higher
-            if(winNumber < 1) {
-                //computer 1 wins
-                if(comp12Pair > comp22Pair && comp12Pair > comp32Pair && comp12Pair > user2Pair){
-                    showWin('Computer 1');
-                //computer 2 wins
-                }else if(comp22Pair > comp12Pair && comp22Pair > comp32Pair && comp22Pair > user2Pair){
-                    showWin('Computer 2');
-                //computer 3 wins
-                }else if(comp32Pair > comp12Pair && comp32Pair > comp22Pair && comp32Pair > user2Pair){
-                    showWin('Computer 3');
-                //user wins
-                }else if(user2Pair > comp12Pair && user2Pair > comp22Pair && user2Pair > comp32Pair){
-                    showWin('Player');
-                 //find highest card
-                }else{
-                    if(comp12Pair === comp22Pair){
-                        cardCompare(secCardVal1, secCardVal2, first1Val, first2Val, 1);
-                    }else if(comp12Pair === comp32Pair){
-                        cardCompare(secCardVal1, secCardVal3, first1Val, first3Val, 2);
-                    }else if(comp12Pair === user2Pair){
-                        cardCompare(secCardVal1, secCardVal4, first1Val, first4Val, 3);
-                    }else if(comp22Pair === comp32Pair){
-                        cardCompare(secCardVal2, secCardVal3, first2Val, first3Val, 4);
-                    }else if(comp22Pair === user2Pair){
-                        cardCompare(secCardVal2, secCardVal4, first2Val, first4Val, 5);
-                    }else if(comp32Pair === user2Pair){
-                        cardCompare(secCardVal3, secCardVal4, first3Val, first4Val, 6);
-                    }else if(comp12Pair === comp22Pair && comp12Pair === comp32Pair){
-                        if(cardCompared3(secCardVal1, secCardVal2, secCardVal3, first1Val, first2Val, first3Val) === 1){
-                            showWin('Computer 1');
-                        }else if(cardCompared3(secCardVal1, secCardVal2, secCardVal3, first1Val, first2Val, first3Val) === 2){
-                            showWin('Computer 2');
-                        }else{
-                            showWin('Computer 3');
-                        }
-                    }else if(comp12Pair === comp22Pair && comp12Pair === user2Pair){
-                        if(cardCompared3(secCardVal1, secCardVal2, secCardVal4, first1Val, first2Val, first4Val) === 1){
-                            showWin('Computer 1');
-                        }else if(cardCompared3(secCardVal1, secCardVal2, secCardVal4, first1Val, first2Val, first4Val) === 2){
-                            showWin('Computer 2');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(comp12Pair === comp32Pair && comp12Pair === user2Pair){
-                        if(cardCompared3(secCardVal1, secCardVal3, secCardVal4, first1Val, first3Val, first4Val) === 1){
-                            showWin('Computer 1');
-                        }else if(cardCompared3(secCardVal1, secCardVal3, secCardVal4, first1Val, first3Val, first4Val) === 2){
-                            showWin('Computer 3');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(comp22Pair === comp32Pair && comp22Pair === user2Pair){
-                        if(cardCompared3(secCardVal2, secCardVal3, secCardVal4, first2Val, first3Val, first4Val) === 1){
-                            showWin('Computer 2');
-                        }else if(cardCompared3(secCardVal2, secCardVal3, secCardVal4, first2Val, first3Val, first4Val) === 2){
-                            showWin('Computer 3');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(comp22Pair === comp12Pair && comp22Pair === user2Pair){
-                        if(cardCompared3(secCardVal2, secCardVal1, secCardVal4, first2Val, first1Val, first4Val) === 1){
-                            showWin('Computer 2');
-                        }else if(cardCompared3(secCardVal2, secCardVal1, secCardVal4, first2Val, first1Val, first4Val) === 2){
-                            showWin('Computer 1');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(comp22Pair === comp32Pair && comp22Pair === comp12Pair){
-                        if(cardCompared3(secCardVal2, secCardVal3, secCardVal1, first2Val, first3Val, first1Val) === 1){
-                            showWin('Computer 2');
-                        }else if(cardCompared3(secCardVal2, secCardVal3, secCardVal1, first2Val, first3Val, first1Val) === 2){
-                            showWin('Computer 3');
-                        }else{
-                            showWin('Computer 1');
-                        }
-                    }
-                    else if(comp32Pair === comp12Pair && comp32Pair === comp22Pair){
-                        if(cardCompared3(secCardVal3, secCardVal1, secCardVal2, first3Val, first1Val, first2Val) === 1){
-                            showWin('Computer 3');
-                        }else if(cardCompared3(secCardVal3, secCardVal1, secCardVal2, first3Val, first1Val, first2Val) === 2){
-                            showWin('Computer 1');
-                        }else{
-                            showWin('Computer 2');
-                        }
-                    }else if(comp32Pair === comp12Pair && comp32Pair === user2Pair){
-                        if(cardCompared3(secCardVal3, secCardVal1, secCardVal4, first3Val, first1Val, first4Val) === 1){
-                            showWin('Computer 3');
-                        }else if(cardCompared3(secCardVal3, secCardVal1, secCardVal4, first3Val, first1Val, first4Val) === 2){
-                            showWin('Computer 1');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(comp32Pair === comp22Pair && comp32Pair === user2Pair){
-                        if(cardCompared3(secCardVal3, secCardVal2, secCardVal4, first3Val, first2Val, first4Val) === 1){
-                            showWin('Computer 3');
-                        }else if(cardCompared3(secCardVal3, secCardVal2, secCardVal4, first3Val, first2Val, first4Val) === 2){
-                            showWin('Computer 2');
-                        }else{
-                            showWin('Player');
-                        }
-                    }else if(user2Pair === comp12Pair && user2Pair === comp22Pair){
-                        if(cardCompared3(secCardVal4, secCardVal1, secCardVal2, first4Val, first1Val, first2Val) === 1){
-                            showWin('Player');
-                        }else if(cardCompared3(secCardVal4, secCardVal1, secCardVal2, first4Val, first1Val, first2Val) === 2){
-                            showWin('Computer 1');
-                        }else{
-                            showWin('Computer 2');
-                        }
-                    }else if(user2Pair === comp12Pair && user2Pair === comp32Pair){
-                        if(cardCompared3(secCardVal4, secCardVal1, secCardVal3, first4Val, first1Val, first3Val) === 1){
-                            showWin('Player');
-                        }else if(cardCompared3(secCardVal4, secCardVal1, secCardVal3, first4Val, first1Val, first3Val) === 2){
-                            showWin('Computer 1');
-                        }else{
-                            showWin('Computer 3');
-                        }
-                    }else if(user2Pair === comp22Pair && user2Pair === comp32Pair){
-                        if(cardCompared3(secCardVal4, secCardVal2, secCardVal3, first4Val, first2Val, first3Val) === 1){
-                            showWin('Player');
-                        }else if(cardCompared3(secCardVal4, secCardVal2, secCardVal3, first4Val, first2Val, first3Val) === 2){
-                            showWin('Computer 2');
-                        }else{
-                            showWin('Computer 3');
-                        }
-                    }
-
-                }
-            }
-        }
-        //if noone has won yet, take the highest number for the winner
-       if(winNumber < 1){
-            //computer 1 wins
-           /* if(highCard(comp1first) > highCard(comp2first) && highCard(comp1first) > highCard(comp3first) &&
-            highCard(comp1first) > highCard(userfirst)){
-                showWin('Computer 1');
-            //computer 2 wins
-            }else if(highCard(comp2first) > highCard(comp1first) && highCard(comp2first) > highCard(comp3first) &&
-                highCard(comp2first) > highCard(userfirst)){
-                showWin('Computer 2');
-            //computer 3 wins
-            }else if(highCard(comp3first) > highCard(comp1first) && highCard(comp3first) > highCard(comp2first) &&
-                highCard(comp3first) > highCard(userfirst)){
-                showWin('Computer 3');
-            //by default the user wins
-            }else{
-                showWin('User');
-            }*/
-           if(secCardVal1 > secCardVal2 && secCardVal1 > secCardVal3 &&
-               secCardVal1 > secCardVal4){
-               showWin('Computer 1');
-               //computer 2 wins
-           }else if(secCardVal2 > secCardVal1 && secCardVal2 > secCardVal3 &&
-               secCardVal2 > secCardVal4){
-               showWin('Computer 2');
-               //computer 3 wins
-           }else if(secCardVal3 > secCardVal1 && secCardVal3 > secCardVal2 &&
-               secCardVal3 > secCardVal4){
-               showWin('Computer 3');
-               //by default the user wins
-           }else if(secCardVal4 > secCardVal1 && secCardVal4 > secCardVal2 && secCardVal4 > secCardVal3){
-               showWin('Player');
-           //if multiple ones have the same value
-           }else{
-               //if all second values are equal
-               if(first1Val > first2Val && first1Val > first3Val &&
-                   first1Val > first4Val){
-                   showWin('Computer 1');
-                   //computer 2 wins
-               }else if(first2Val > first1Val && first2Val > first3Val &&
-                   first2Val > first4Val){
-                   showWin('Computer 2');
-                   //computer 3 wins
-               }else if(first3Val > first1Val && first3Val > first2Val &&
-                   first3Val > first4Val){
-                   showWin('Computer 3');
-                   //by default the user wins
-               }else if(first4Val > first1Val && first4Val > first2Val && first4Val > first3Val) {
-                   showWin('Player');
-               }else{
-                    showWin('Nobody');
-               }
-           }
-        }
-
+    // ── Difficulty selection ────────────────────────────────────────────────
+    $('.diffBtn').on('click', function () {
+        difficulty = $(this).attr('id').replace('Btn', '');   // easyBtn → easy
+        startGame();
     });
-    //function to find if there is 4 of a kind
-    function see4ofAKind(passedArray){
-        if(passedArray[0] === passedArray[1] && passedArray[1] === passedArray[2] && passedArray[2] ===
-        passedArray[3]){
-            holdHighNum = passedArray[0];
-            return true;
-        }else if(passedArray[1] === passedArray[2] && passedArray[2] === passedArray[3] &&
-            passedArray[3] === passedArray[4]){
-            holdHighNum = passedArray[1];
-            return true;
-        }else{
-            return false;
-        }
-    }
-    //function to test for 3 of a kind
-    function see3ofAKind(passedArray){
-        if((passedArray[0] === passedArray[1] && passedArray[1] === passedArray[2]) || (passedArray[1]
-            === passedArray[2] && passedArray[2] === passedArray[3]) || (passedArray[2] === passedArray[3] &&
-            passedArray[3] === passedArray[4])){
-            return true;
-        }else{
-            return false;
-        }
-    }
-    //find highest 3 of a kind
-    function highest3(passedArray){
-        if(passedArray[0] === passedArray[1] && passedArray[1] === passedArray[2]){
-            return passedArray[0];
-        }else if(passedArray[1] === passedArray[2] && passedArray[2] === passedArray[3]){
-            return passedArray[1];
-        }else{
-            return passedArray[5];
-        }
-    }
-    //find 2 pair
-    function find2ofPair(passedArray){
-        if((passedArray[0] === passedArray[1] && passedArray[2] === passedArray[3]) || (passedArray[0]
-        === passedArray[1] && passedArray[3] === passedArray[4]) ||(passedArray[1] === passedArray[2]
-        && passedArray[3] === passedArray[4])){
-            return true;
-        }else{
-            return false;
-        }
-    }
-    //find 2 of a kind
-    function see2pair(passedArray){
-        if(passedArray[0] === passedArray[1] || passedArray[1] === passedArray[2] || passedArray[2] ===
-        passedArray[3] || passedArray[3] === passedArray[4]){
-            return true;
-        }else{
-            return false;
-        }
-    }
-    //find highest pair
-    function highest2(passedArray){
-        if(passedArray[0] === passedArray[1]){
-            return passedArray[0];
-        }else if(passedArray[1] === passedArray[2]){
-            return passedArray[1];
-        }else if(passedArray[2] === passedArray[3]){
-            return passedArray[2];
-        }else{
-            return passedArray[4];
-        }
-    }
-    //function to test for a full house
-    function seeFullHouse(passedArray){
-        //see if there is 3 of a kind and 2 of a kind in the same array
-        if((passedArray[0] === passedArray[1] && passedArray[1] === passedArray[2] && passedArray[3] ===
-        passedArray[4]) || (passedArray[0] === passedArray[1] && passedArray[2] === passedArray[3] &&
-        passedArray[3] === passedArray[4])){
 
+    // ════════════════════════════════════════════════════════════════════════
+    //  DECK UTILITIES
+    // ════════════════════════════════════════════════════════════════════════
+
+    function buildShuffledDeck() {
+        deck = [];
+        for (let s = 1; s <= 4; s++)
+            for (let v = 2; v <= 14; v++)
+                deck.push({ val: v, suit: s });
+        // Fisher-Yates shuffle
+        for (let i = deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+    }
+
+    function deal() { return deck.pop(); }
+
+    function cardImg(val, suit) {
+        return `<img class="cBack" src="../Cards/${CARD_FACES[val]}${SUIT_NAMES[suit]}.jpg">`;
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  HAND EVALUATION  (correct, complete, handles all 9 ranks)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Evaluate a 5-card hand.
+     * @param {number[]} numArr  – card values 2-14
+     * @param {number[]} suitArr – suits 1-4
+     * @returns {{ rank:number, tiebreakers:number[], name:string }}
+     *   rank 8=Straight Flush … 0=High Card
+     */
+    function evaluateHand(numArr, suitArr) {
+        const sorted = [...numArr].sort((a, b) => b - a);   // descending
+
+        // Flush: all suits the same (frequency-based, order-independent)
+        const suitCounts = {};
+        for (const s of suitArr) suitCounts[s] = (suitCounts[s] || 0) + 1;
+        const isFlush = Object.values(suitCounts).some(c => c === 5);
+
+        // Straight (including Ace-low A-2-3-4-5)
+        const isStraight = checkStraight(sorted);
+
+        // Frequency table: value → count
+        const freq = {};
+        for (const n of sorted) freq[n] = (freq[n] || 0) + 1;
+
+        // Sort by count DESC then value DESC for easy tiebreaker building
+        const byCount = Object.entries(freq)
+            .sort((a, b) => b[1] - a[1] || parseInt(b[0]) - parseInt(a[0]))
+            .map(e => parseInt(e[0]));
+        const counts = byCount.map(v => freq[v]);
+
+        if (isFlush && isStraight) return { rank: 8, tiebreakers: [aceLowTop(sorted)],  name: 'Straight Flush' };
+        if (counts[0] === 4)       return { rank: 7, tiebreakers: byCount,               name: 'Four of a Kind'  };
+        if (counts[0] === 3 && counts[1] === 2)
+                                   return { rank: 6, tiebreakers: byCount,               name: 'Full House'      };
+        if (isFlush)               return { rank: 5, tiebreakers: sorted,                name: 'Flush'           };
+        if (isStraight)            return { rank: 4, tiebreakers: [aceLowTop(sorted)],   name: 'Straight'        };
+        if (counts[0] === 3)       return { rank: 3, tiebreakers: byCount,               name: 'Three of a Kind' };
+        if (counts[0] === 2 && counts[1] === 2)
+                                   return { rank: 2, tiebreakers: byCount,               name: 'Two Pair'        };
+        if (counts[0] === 2)       return { rank: 1, tiebreakers: byCount,               name: 'One Pair'        };
+        return                            { rank: 0, tiebreakers: sorted,                name: 'High Card'       };
+    }
+
+    /** True if sorted-descending 5-card array forms a straight. */
+    function checkStraight(desc) {
+        // Ace-low: A-2-3-4-5
+        if (desc[0] === 14 && desc[1] === 5 && desc[2] === 4 && desc[3] === 3 && desc[4] === 2)
+            return true;
+        for (let i = 0; i < 4; i++)
+            if (desc[i] - desc[i + 1] !== 1) return false;
         return true;
-        }else{
-            return false;
+    }
+
+    /** For ace-low straights, the "top" card is 5, not 14. */
+    function aceLowTop(desc) {
+        if (desc[0] === 14 && desc[1] === 5) return 5;
+        return desc[0];
+    }
+
+    /**
+     * Compare two evaluated hands.
+     * Returns 1 if h1 wins, -1 if h2 wins, 0 if tie.
+     */
+    function compareHands(h1, h2) {
+        if (h1.rank !== h2.rank) return h1.rank > h2.rank ? 1 : -1;
+        const len = Math.max(h1.tiebreakers.length, h2.tiebreakers.length);
+        for (let i = 0; i < len; i++) {
+            const t1 = h1.tiebreakers[i] || 0;
+            const t2 = h2.tiebreakers[i] || 0;
+            if (t1 !== t2) return t1 > t2 ? 1 : -1;
+        }
+        return 0;
+    }
+
+    /** Full 5-card hand for a player (private + all community cards). */
+    function fullHandEval(key) {
+        const n = [...hands[key].num,  ...community.num];
+        const s = [...hands[key].suit, ...community.suit];
+        return evaluateHand(n, s);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  AI BETTING
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * AI decides its action for a betting sub-round.
+     * Returns { action: 'check'|'bet'|'call'|'raise'|'fold', amount: number }
+     */
+    function aiDecide(key) {
+        const cfg       = DIFFICULTY[difficulty];
+        const handRank  = fullHandEval(key).rank;
+        const toCall    = Math.max(0, currentBet - (contributions[key] || 0));
+        const bluffing  = Math.random() < cfg.bluff;
+        const effective = bluffing ? Math.min(handRank + 3, 8) : handRank;
+
+        if (toCall === 0) {
+            // No bet to call — check or open a bet
+            if (effective >= cfg.raiseRank) return { action: 'bet',   amount: cfg.unit };
+            return { action: 'check' };
+        }
+
+        // There is a bet to call
+        if (handRank <= cfg.foldRank && !bluffing) return { action: 'fold' };
+        if (effective >= cfg.raiseRank)             return { action: 'raise', amount: toCall + cfg.unit };
+        if (handRank >= cfg.callRank || bluffing)   return { action: 'call',  amount: toCall };
+        return { action: 'fold' };
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  GAME FLOW
+    // ════════════════════════════════════════════════════════════════════════
+
+    function startGame() {
+        if (playerBalance < DIFFICULTY[difficulty].ante) {
+            alert('Not enough balance to play at this difficulty. Please choose a lower ante.');
+            return;
+        }
+
+        gameOver          = false;
+        communityRevealed = 0;
+        bettingRound      = 0;
+        pot               = 0;
+        totalWagered      = 0;
+        handStartBalance  = playerBalance;
+        contributions     = { user: 0, comp1: 0, comp2: 0, comp3: 0 };
+        currentBet        = 0;
+
+        // Reset player state
+        hands = {
+            user:  { num: [], suit: [], folded: false },
+            comp1: { num: [], suit: [], folded: false },
+            comp2: { num: [], suit: [], folded: false },
+            comp3: { num: [], suit: [], folded: false }
+        };
+        community = { num: [], suit: [] };
+
+        // Build and shuffle a single deck
+        buildShuffledDeck();
+
+        // Deal 2 private cards to each player
+        PLAYERS.forEach(key => {
+            for (let i = 0; i < 2; i++) {
+                const c = deal();
+                hands[key].num.push(c.val);
+                hands[key].suit.push(c.suit);
+            }
+        });
+
+        // Deal 3 community cards (held face-down until revealed)
+        for (let i = 0; i < 3; i++) {
+            const c = deal();
+            community.num.push(c.val);
+            community.suit.push(c.suit);
+        }
+
+        // Post antes
+        const ante = DIFFICULTY[difficulty].ante;
+        PLAYERS.forEach(key => {
+            contributions[key] = ante;
+            pot += ante;
+            if (key === 'user') {
+                playerBalance -= ante;
+                totalWagered  += ante;
+            }
+        });
+        currentBet = ante;
+
+        // Show game area
+        $('#difficultyScreen').hide();
+        $('#fullGame').show();
+        $('#winnerPanel').hide();
+        $('#btnReplay').hide();
+        $('#btnShowdown').hide();
+        resetCompUI();
+        renderUserCards();
+        updateHUD();
+        logAIAction(`Antes posted — Pot: $${pot}`);
+
+        // Start card-backs slide-in, then begin betting
+        dealCardBacks(function () {
+            beginBettingRound();
+        });
+    }
+
+    /** Animate card backs sliding in, call cb when done. */
+    function dealCardBacks(cb) {
+        $('#cDown1,#cDown2,#cDown3,#cDown4,#cDown5,#cDown6').hide();
+        const ids = ['#cDown1','#cDown2','#cDown3','#cDown4','#cDown5','#cDown6'];
+        let idx = 0;
+        function next() {
+            if (idx >= ids.length) { setTimeout(cb, 300); return; }
+            $(ids[idx]).slideDown('fast', function () { idx++; next(); });
+        }
+        next();
+    }
+
+    function resetCompUI() {
+        ['comp1','comp2','comp3'].forEach(key => {
+            $(`#${key}Status`).text('').removeClass('statusFolded statusActive');
+            $(`#${key}Hand`).text('');
+        });
+        // Restore card backs
+        $('#cDown1').attr('src','../Cards/blue_back.jpg');
+        $('#cDown2').attr('src','../Cards/blue_back.jpg');
+        $('#cDown3').attr('src','../Cards/Green_back.jpg');
+        $('#cDown4').attr('src','../Cards/Green_back.jpg');
+        $('#cDown5').attr('src','../Cards/Red_back.jpg');
+        $('#cDown6').attr('src','../Cards/Red_back.jpg');
+        // Clear community slots
+        $('#commSlot1,#commSlot2,#commSlot3').empty();
+        $('#aiActionLog').empty();
+        $('#yourHandName').text('');
+    }
+
+    function renderUserCards() {
+        for (let i = 0; i < 2; i++) {
+            $(`#userCard${i}`).html(cardImg(hands.user.num[i], hands.user.suit[i]));
         }
     }
 
-    //function to test users for a flush
-    function testFlush(suitArray){
-        let findSame1 = 0;
-        for(let i = 0; i < suitArray.length - 1; i++){
-            if(suitArray[i] === suitArray[i + 1]){
-                findSame1 += 1;
-            }
-        }
-        return findSame1 === 4;
-    }
-    //function to find the highest in a 2 pair
-    function highof2Pair(passArray){
-        if(passArray[2] === passArray[3]){
-            return passArray[2];
-        }
-        else{
-            return passArray[4];
-        }
-    }
-    //function to test if the array has all incrementing numbers
-    function testIncrement(incArray){
-        let findIncrement = 0;
-        for(let i = 0; i < incArray.length; i++){
-            if(incArray[i] === incArray[i + 1] - 1){
-                findIncrement += 1;
-            }
-        }
-        if(findIncrement === 4) {
-            return true;
-        }else{
-            return false;
-        }
-    }
-    //function to find the highest one if the 3 numbers are equal
-    function cardCompared3(num1, num2, num3, num11, num22, num33){
-        if(num1 > num2 && num1 > num3){
-            return 1;
-        }else if(num2 > num1 && num2 > num3){
-            return 2;
-        }else if(num3 > num1 && num3 > num2){
-            return 3;
-        }else{
-            if(num11 > num22 && num11 > num33){
-                return 1;
-            }else if(num22 > num11 && num22 > num33){
-                return 2;
-            }else if(num33 > num11 && num33 > num22){
-                return 3;
-            }else{
+    // ── Betting round ───────────────────────────────────────────────────────
 
-            }
-        }
+    function beginBettingRound() {
+        if (gameOver) return;
 
-    }
-    function cardCompare(secCompare1, secCompare2, firstCompare1, firstCompare2, compareNumber){
-        let user1, user2;
-        if(compareNumber === 1){
-            user1 = "Computer 1";
-            user2 = "Computer 2";
-        }else if(compareNumber === 2){
-            user1 = "Computer 1";
-            user2 = "Computer 3";
-        }else if(compareNumber === 3){
-            user1 = "Computer 1";
-            user2 = "User";
-        }else if(compareNumber === 4){
-            user1 = "Computer 2";
-            user2 = "Computer 3";
-        }else if(compareNumber === 5){
-            user1 = "Computer 2";
-            user2 = "User";
-        }else{
-            user1 = "Computer 3";
-            user2 = "User";
-        }
-        //Computer 1 wins
-        if(secCompare1 > secCompare2){
-            showWin(user1);
-            //computer 2 wins
-        }else if(secCompare1 < secCompare2){
-            showWin(user2);
-            //if they are tied
-        }else{
-            if(firstCompare1 > firstCompare2){
-                showWin(user1);
-            }else if(firstCompare1 < firstCompare2){
-                showWin(user2);
-            }else{
-                showWin(user1 + ' and ' + user2);
-            }
-        }
-    }
-    function showWin(winner){
-        $('#showWinner').replaceWith('<div id="winner">' + winner + ' Wins!</div>');
-        winNumber = 1;
-        $('#addCard2').hide();
-        $('#addCard3').show();
+        // Reset per-round bet tracking (pot carries over)
+        currentBet    = 0;
+        contributions = { user: 0, comp1: 0, comp2: 0, comp3: 0 };
+
+        const labels = ['Before First Card', 'After First Card', 'After Second Card'];
+        $('#betRoundLabel').text('Bet Round ' + (bettingRound + 1) + ': ' + labels[bettingRound]);
+
+        updateBettingUI();
+        $('#bettingPanel').show();
+        $('#btnRevealCard').hide();
+        $('#btnShowdown').hide();
     }
 
+    /** Re-render the action buttons based on current state. */
+    function updateBettingUI() {
+        const cfg    = DIFFICULTY[difficulty];
+        const toCall = Math.max(0, currentBet - (contributions.user || 0));
+
+        $('#currentBetDisplay').text('$' + currentBet);
+        $('#yourContribDisplay').text('$' + (contributions.user || 0));
+        $('#hudPot').text('$' + pot);
+
+        if (toCall === 0) {
+            // Player can check or open a bet
+            $('#btnCheck').show();
+            $('#btnCall').hide();
+            $('#btnBet').show().find('span').text('$' + cfg.unit);
+            $('#btnRaise').hide();
+            $('#btnFold').show();
+        } else {
+            // There is a bet to face
+            $('#btnCheck').hide();
+            $('#btnCall').show().find('span').text('$' + toCall);
+            $('#btnBet').hide();
+            $('#btnRaise').show().find('span').text('+$' + cfg.unit);
+            $('#btnFold').show();
+        }
+
+        // Disable actions the player can't afford
+        const balance = playerBalance;
+        if (toCall > balance) { $('#btnCall').prop('disabled', true); }
+        else                  { $('#btnCall').prop('disabled', false); }
+        if (toCall + cfg.unit > balance) { $('#btnRaise').prop('disabled', true); }
+        else                             { $('#btnRaise').prop('disabled', false); }
+        if (cfg.unit > balance) { $('#btnBet').prop('disabled', true); }
+        else                    { $('#btnBet').prop('disabled', false); }
+    }
+
+    // ── Player actions ──────────────────────────────────────────────────────
+
+    $('#btnCheck').on('click', function () { playerAct('check'); });
+    $('#btnFold').on('click',  function () { playerAct('fold'); });
+    $('#btnCall').on('click',  function () {
+        const toCall = Math.max(0, currentBet - (contributions.user || 0));
+        playerAct('call', toCall);
+    });
+    $('#btnBet').on('click', function () {
+        playerAct('bet', DIFFICULTY[difficulty].unit);
+    });
+    $('#btnRaise').on('click', function () {
+        playerAct('raise', DIFFICULTY[difficulty].unit);
+    });
+
+    function playerAct(action, amount) {
+        $('#bettingPanel').hide();
+        logAIAction(`You: ${actionLabel(action, amount)}`);
+
+        applyAction('user', action, amount);
+
+        if (action === 'fold') {
+            hands.user.folded = true;
+            endHand('fold');
+            return;
+        }
+
+        // AI players act in sequence after the user
+        runAIBetting(['comp1', 'comp2', 'comp3'], 0, function () {
+            finishBettingRound();
+        });
+    }
+
+    /** Sequentially run AI betting with small delays for readability. */
+    function runAIBetting(keys, idx, cb) {
+        if (idx >= keys.length) { cb(); return; }
+        const key = keys[idx];
+        if (hands[key].folded) { runAIBetting(keys, idx + 1, cb); return; }
+
+        setTimeout(function () {
+            const decision = aiDecide(key);
+            logAIAction(`${labelFor(key)}: ${actionLabel(decision.action, decision.amount)}`);
+
+            applyAction(key, decision.action, decision.amount);
+
+            if (decision.action === 'fold') hands[key].folded = true;
+
+            runAIBetting(keys, idx + 1, cb);
+        }, 500);
+    }
+
+    /** Apply a bet action to the pot / tracking variables. */
+    function applyAction(key, action, amount) {
+        switch (action) {
+            case 'check': break;
+            case 'fold':  break;
+            case 'call': {
+                const actual = Math.min(amount, key === 'user' ? playerBalance : Infinity);
+                pot += actual;
+                contributions[key] = (contributions[key] || 0) + actual;
+                if (key === 'user') { playerBalance -= actual; totalWagered += actual; }
+                break;
+            }
+            case 'bet':
+            case 'raise': {
+                const toCall  = Math.max(0, currentBet - (contributions[key] || 0));
+                const total   = toCall + (amount || DIFFICULTY[difficulty].unit);
+                const actual  = Math.min(total, key === 'user' ? playerBalance : Infinity);
+                pot += actual;
+                contributions[key] = (contributions[key] || 0) + actual;
+                currentBet = contributions[key];
+                if (key === 'user') { playerBalance -= actual; totalWagered += actual; }
+                break;
+            }
+        }
+        updateHUD();
+    }
+
+    function finishBettingRound() {
+        // Check if everyone but one folded
+        const active = PLAYERS.filter(k => !hands[k].folded);
+        if (active.length === 1) {
+            if (active[0] === 'user') endHand('win');
+            else endHand('lose');
+            return;
+        }
+
+        if (bettingRound < 3) {
+            // Reveal a community card next
+            $('#btnRevealCard').show().text(
+                bettingRound === 2 ? 'Deal Final Card' : 'Deal Next Card'
+            );
+        } else {
+            $('#btnShowdown').show();
+        }
+    }
+
+    // ── Community card reveal ───────────────────────────────────────────────
+
+    $('#btnRevealCard').on('click', function () {
+        $(this).hide();
+
+        const slotId = `#commSlot${communityRevealed + 1}`;
+        const v = community.num[communityRevealed];
+        const s = community.suit[communityRevealed];
+        $(slotId).html(cardImg(v, s));
+        communityRevealed++;
+
+        // Show user's evolving hand name
+        if (communityRevealed > 0) {
+            const partialN = [...hands.user.num,  ...community.num.slice(0, communityRevealed)];
+            const partialS = [...hands.user.suit, ...community.suit.slice(0, communityRevealed)];
+            if (partialN.length === 5) {
+                const ev = evaluateHand(partialN, partialS);
+                $('#yourHandName').text('– ' + ev.name);
+            }
+        }
+
+        logAIAction(`--- Community card ${communityRevealed} revealed ---`);
+
+        if (communityRevealed === 3) {
+            // All community cards shown — go straight to showdown
+            $('#btnShowdown').show();
+        } else {
+            // Another betting round
+            bettingRound++;
+            beginBettingRound();
+        }
+    });
+
+    // ── Showdown ────────────────────────────────────────────────────────────
+
+    $('#btnShowdown').on('click', function () {
+        $(this).hide();
+        bettingRound++;    // mark betting done
+        runShowdown();
+    });
+
+    function runShowdown() {
+        // Reveal all computer cards
+        const compMap = [
+            { key: 'comp1', d1: '#cDown1', d2: '#cDown2' },
+            { key: 'comp2', d1: '#cDown3', d2: '#cDown4' },
+            { key: 'comp3', d1: '#cDown5', d2: '#cDown6' }
+        ];
+        compMap.forEach(({ key, d1, d2 }) => {
+            if (hands[key].folded) return;
+            $(d1).replaceWith(cardImg(hands[key].num[0], hands[key].suit[0]));
+            $(d2).replaceWith(cardImg(hands[key].num[1], hands[key].suit[1]));
+            const ev = fullHandEval(key);
+            $(`#${key}Hand`).text(ev.name);
+        });
+
+        // Evaluate all active hands
+        const active = PLAYERS.filter(k => !hands[k].folded);
+        let bestKey   = active[0];
+        let bestEval  = fullHandEval(active[0]);
+        let tiedKeys  = [active[0]];
+
+        for (let i = 1; i < active.length; i++) {
+            const k  = active[i];
+            const ev = fullHandEval(k);
+            const cmp = compareHands(ev, bestEval);
+            if (cmp > 0) {
+                bestKey  = k;
+                bestEval = ev;
+                tiedKeys = [k];
+            } else if (cmp === 0) {
+                tiedKeys.push(k);
+            }
+        }
+
+        // Display computer hand names
+        compMap.forEach(({ key }) => {
+            if (!hands[key].folded) {
+                const ev = fullHandEval(key);
+                $(`#${key}Hand`).text(ev.name);
+            }
+        });
+
+        // Show winner
+        const userWon  = tiedKeys.includes('user');
+        const winLabel = tiedKeys.length > 1
+            ? tiedKeys.map(labelFor).join(' & ') + ' Tie!'
+            : labelFor(tiedKeys[0]) + ' Wins!';
+
+        let netChange = 0;
+        if (userWon) {
+            const share   = Math.floor(pot / tiedKeys.length);
+            netChange     = share - 0;   // player already paid; we just receive pot share
+            playerBalance += share;
+            endHand('win', winLabel, bestEval.name, netChange);
+        } else {
+            endHand('lose', winLabel, bestEval.name, netChange);
+        }
+    }
+
+    // ── End hand ────────────────────────────────────────────────────────────
+
+    function endHand(result, winLabel, handName, netChange) {
+        gameOver = true;
+        $('#bettingPanel').hide();
+        $('#btnRevealCard').hide();
+        $('#btnShowdown').hide();
+
+        let msgText, detailText, msgClass;
+
+        if (result === 'fold') {
+            msgText    = 'You folded.';
+            detailText = `You lost $${totalWagered} this hand.`;
+            msgClass   = 'winnerLose';
+            netChange  = -totalWagered;
+        } else if (result === 'win') {
+            msgText    = winLabel || 'You Win!';
+            detailText = `Winning hand: ${handName} — You gained $${netChange - totalWagered + totalWagered}`;
+            // net = pot share received; player already subtracted bets from balance
+            const gain = netChange;
+            detailText = `Winning hand: ${handName} — Pot: $${pot}`;
+            msgClass   = 'winnerWin';
+        } else {
+            msgText    = winLabel || 'You Lose!';
+            detailText = `Winning hand: ${handName} — You lost $${totalWagered} this hand.`;
+            msgClass   = 'winnerLose';
+            netChange  = -totalWagered;
+        }
+
+        updateHUD();
+        $('#winnerMsg').text(msgText).attr('class', msgClass);
+        $('#winnerDetail').text(detailText);
+        $('#winnerPanel').show();
+        $('#btnReplay').show();
+
+        // Save result if logged in
+        if (loggedIn) {
+            const won = result === 'win';
+            $.ajax({
+                url: '/api/game/result',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({
+                    won:        won,
+                    betAmount:  totalWagered,
+                    netChange:  won ? netChange : -totalWagered,
+                    difficulty: difficulty
+                }),
+                success: function (d) {
+                    playerBalance = d.newBalance;
+                    updateHUD();
+                }
+            });
+        }
+    }
+
+    // ── Replay ──────────────────────────────────────────────────────────────
+
+    $('#btnReplay').on('click', function () {
+        $(this).hide();
+        $('#winnerPanel').hide();
+        $('#fullGame').hide();
+        $('#difficultyScreen').show();
+        communityRevealed = 0;
+        bettingRound = 0;
+    });
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  UI HELPERS
+    // ════════════════════════════════════════════════════════════════════════
+
+    function updateHUD() {
+        $('#hudBalance').text('$' + playerBalance.toLocaleString());
+        $('#hudPot').text('$' + pot);
+    }
+
+    function logAIAction(msg) {
+        const log = $('#aiActionLog');
+        log.append('<div class="aiLogLine">' + $('<span>').text(msg).html() + '</div>');
+        log.scrollTop(log[0].scrollHeight);
+    }
+
+    function labelFor(key) {
+        return key === 'user' ? 'You' : key.replace('comp', 'Computer ');
+    }
+
+    function actionLabel(action, amount) {
+        switch (action) {
+            case 'check': return 'Check';
+            case 'fold':  return 'Fold';
+            case 'call':  return `Call $${amount}`;
+            case 'bet':   return `Bet $${amount}`;
+            case 'raise': return `Raise +$${amount}`;
+            default:      return action;
+        }
+    }
 });

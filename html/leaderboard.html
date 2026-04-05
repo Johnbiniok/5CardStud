@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>5 Card Stud – Leaderboard</title>
+    <link rel="stylesheet" href="../css/5CardStud.css">
+    <link rel="stylesheet" href="../css/leaderboard.css">
+</head>
+<body>
+<header>
+    <h1 id="title" class="center">Poor Man's Casino</h1>
+</header>
+<div class="wrap">
+    <button type="button" class="topMenu">&#9776; Menu</button>
+    <div class="content">
+        <div class="menu"><a href="5CardStud.html" class="mTag">Home</a></div>
+        <div class="menu"><a href="5CardGame.html" class="mTag">5 Card Stud</a></div>
+        <div class="menu"><a href="leaderboard.html" class="mTag">Leaderboard</a></div>
+        <div class="menu"><a href="login.html" class="mTag" id="navAuthLink">Login</a></div>
+        <div class="menu"><a href="AboutUs.html" class="mTag">About Us</a></div>
+        <div class="menu"><a href="ContactUs.html" class="mTag">Contact Us</a></div>
+    </div>
+
+    <div class="information lbInfo">
+        <div class="pHead"><h1>Leaderboard</h1></div>
+
+        <div class="lbTabs">
+            <button class="lbTab active" id="tabWins">Top Win %</button>
+            <button class="lbTab" id="tabMoney">Most Earned</button>
+        </div>
+
+        <div id="lbLoading" class="lbLoading">Loading leaderboard...</div>
+        <div id="lbError" class="lbError" style="display:none;"></div>
+
+        <!-- Win % table -->
+        <div id="tableWins">
+            <table class="lbTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Player</th>
+                        <th>Win %</th>
+                        <th>Wins</th>
+                        <th>Games</th>
+                        <th>Balance</th>
+                    </tr>
+                </thead>
+                <tbody id="bodyWins"></tbody>
+            </table>
+        </div>
+
+        <!-- Money table -->
+        <div id="tableMoney" style="display:none;">
+            <table class="lbTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Player</th>
+                        <th>Total Earned</th>
+                        <th>Win %</th>
+                        <th>Games</th>
+                        <th>Balance</th>
+                    </tr>
+                </thead>
+                <tbody id="bodyMoney"></tbody>
+            </table>
+        </div>
+
+        <div id="emptyMsg" class="emptyMsg" style="display:none;">
+            No games played yet. Be the first on the board!
+        </div>
+    </div>
+</div>
+
+<footer>
+    <script src="../js/jquery-3.4.1.js"></script>
+    <script src="../js/5CardStud.js"></script>
+    <script src="../js/leaderboard.js"></script>
+</footer>
+</body>
+</html>

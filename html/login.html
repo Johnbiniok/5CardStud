@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>5 Card Stud – Login</title>
+    <link rel="stylesheet" href="../css/5CardStud.css">
+    <link rel="stylesheet" href="../css/login.css">
+</head>
+<body>
+<header>
+    <h1 id="title" class="center">Poor Man's Casino</h1>
+</header>
+<div class="wrap">
+    <button type="button" class="topMenu">&#9776; Menu</button>
+    <div class="content">
+        <div class="menu"><a href="5CardStud.html" class="mTag">Home</a></div>
+        <div class="menu"><a href="5CardGame.html" class="mTag">5 Card Stud</a></div>
+        <div class="menu"><a href="leaderboard.html" class="mTag">Leaderboard</a></div>
+        <div class="menu"><a href="AboutUs.html" class="mTag">About Us</a></div>
+        <div class="menu"><a href="ContactUs.html" class="mTag">Contact Us</a></div>
+    </div>
+
+    <div class="information">
+        <div class="pHead"><h1 id="formTitle">Login</h1></div>
+
+        <div id="authContainer">
+            <div id="errorMsg" class="errorMsg" style="display:none;"></div>
+
+            <div class="authForm" id="loginForm">
+                <label for="loginUser">Username</label>
+                <input type="text" id="loginUser" placeholder="Enter username" autocomplete="username">
+
+                <label for="loginPass">Password</label>
+                <input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password">
+
+                <button id="loginBtn" class="authBtn">Login</button>
+                <p class="switchLink">Don't have an account? <a href="#" id="showRegister">Register here</a></p>
+            </div>
+
+            <div class="authForm" id="registerForm" style="display:none;">
+                <label for="regUser">Username <span class="hint">(3–20 characters)</span></label>
+                <input type="text" id="regUser" placeholder="Choose a username" autocomplete="username">
+
+                <label for="regPass">Password <span class="hint">(min 6 characters)</span></label>
+                <input type="password" id="regPass" placeholder="Choose a password" autocomplete="new-password">
+
+                <label for="regPass2">Confirm Password</label>
+                <input type="password" id="regPass2" placeholder="Re-enter password" autocomplete="new-password">
+
+                <button id="registerBtn" class="authBtn">Create Account</button>
+                <p class="switchLink">Already have an account? <a href="#" id="showLogin">Login here</a></p>
+            </div>
+
+            <div id="successPanel" style="display:none;">
+                <div class="successMsg" id="successMsg"></div>
+                <a href="5CardGame.html"><button class="authBtn">Play Now!</button></a>
+                <a href="5CardStud.html"><button class="authBtn secondary">Go Home</button></a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer>
+    <script src="../js/jquery-3.4.1.js"></script>
+    <script src="../js/5CardStud.js"></script>
+    <script src="../js/login.js"></script>
+</footer>
+</body>
+</html>
